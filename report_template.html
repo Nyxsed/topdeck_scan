@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Поиск карт · Topdeck</title>
+<style>
+  :root {
+    color-scheme: light;
+    font: 16px/1.5 system-ui, sans-serif;
+    color: #242927;
+    background: #f3f5f0;
+    --paper: #fff;
+    --subtle: #52615b;
+    --line: #dce4dc;
+    --accent: #205342;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { width: min(1120px, calc(100% - 32px)); margin: 36px auto 70px; }
+  header { padding: clamp(24px, 5vw, 48px); border-radius: 20px; background: #163f32; color: #fff; }
+  h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); letter-spacing: -.05em; }
+  header p { margin: 5px 0 0; color: #dcece3; }
+  h2 { font-size: 1.15rem; margin: 0; }
+  p { margin: 0; }
+  button, select, input, textarea { font: inherit; }
+  button, select { border: 1px solid var(--line); background: var(--paper); color: inherit; border-radius: 8px; padding: 8px 12px; }
+  button { cursor: pointer; }
+  button[aria-pressed="true"], .primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #347a62; outline-offset: 3px; }
+  a { color: var(--accent); text-underline-offset: .18em; }
+  .toolbar { margin: 24px 0 16px; }
+  .toolbar, .tabs, .actions, .sort, .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .toolbar { justify-content: space-between; }
+  .filters { gap: 8px 18px; margin: 0 0 16px; }
+  .filters label { display: inline-flex; align-items: center; gap: 5px; }
+  .hint, .group-meta { color: var(--subtle); font-size: .88rem; }
+  .notice { margin-top: 16px; padding: 12px 16px; background: #fff4d8; border-radius: 10px; }
+  #results { display: grid; gap: 10px; }
+  .group { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  summary { padding: 15px 18px; cursor: pointer; }
+  summary h2 { display: inline; margin-left: 4px; }
+  summary .group-meta { margin-left: 12px; }
+  .comparison { display: inline-block; margin-left: 12px; font-size: .88rem; }
+  .actions .comparison { margin-left: 0; }
+  .group-body { padding: 0 16px 16px; }
+  .actions { margin: 0 0 12px; gap: 12px; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+  th, td { padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--subtle); font-size: .82rem; font-weight: 650; }
+  input[type="number"] { width: 5.2em; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; }
+  input[type="checkbox"] { accent-color: var(--accent); }
+  .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .below { color: #126039; font-weight: 700; }
+  .above { color: #a32637; font-weight: 700; }
+  .finish { display: block; font-size: .8rem; color: var(--subtle); }
+  dialog { width: min(540px, calc(100% - 32px)); padding: 22px; border: 1px solid var(--line); border-radius: 14px; }
+  dialog::backdrop { background: #162a24a8; }
+  dialog textarea { width: 100%; margin-top: 12px; padding: 10px; resize: vertical; }
+  dialog .actions { margin: 8px 0 0; }
+  .card-search { display: block; width: 100%; margin: 12px 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .card-options { max-height: min(45vh, 360px); overflow: auto; margin: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .card-option { display: flex; align-items: baseline; gap: 8px; padding: 7px 4px; }
+  .card-option-name { flex: 1; overflow-wrap: anywhere; }
+  .card-option-prices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px; }
+  .card-option + .card-option { border-top: 1px solid var(--line); }
+</style>
+<main>
+  <header>
+    <h1>Поиск карт</h1>
+    <p id="overview"></p>
+  </header>
+  <p id="errors" class="notice" role="status" hidden></p>
+  <div class="toolbar">
+    <div class="tabs" role="group" aria-label="Группировка">
+      <button id="by-card" type="button" aria-pressed="true">По картам</button>
+      <button id="by-seller" type="button" aria-pressed="false">По продавцам</button>
+    </div>
+    <label class="sort">Сортировка <select id="sort"></select></label>
+  </div>
+  <div class="filters" role="group" aria-label="Фильтры предложений">
+    <label><input id="include-foil" type="checkbox" checked> Учитывать foil</label>
+    <label><input id="cheapest-only" type="checkbox"> Только самое дешёвое у продавца</label>
+    <button id="choose-cards" type="button" aria-haspopup="dialog">Выбрать карты</button>
+  </div>
+  <section id="results" aria-label="Результаты поиска"></section>
+</main>
+<dialog id="card-picker" aria-labelledby="card-picker-title">
+  <h2 id="card-picker-title">Карты в отчёте</h2>
+  <input id="card-search" class="card-search" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию карты" autofocus>
+  <div class="actions">
+    <button id="show-all-cards" type="button">Выбрать все</button>
+    <button id="hide-all-cards" type="button">Снять все</button>
+  </div>
+  <div class="actions">
+    <label class="sort">Сортировка
+      <select id="card-price-sort">
+        <option value="">Как в списке</option>
+        <option value="nonFoil:desc">Средняя non-foil · сначала дороже</option>
+        <option value="nonFoil:asc">Средняя non-foil · сначала дешевле</option>
+        <option value="foil:desc">Средняя foil · сначала дороже</option>
+        <option value="foil:asc">Средняя foil · сначала дешевле</option>
+      </select>
+    </label>
+  </div>
+  <div id="card-options" class="card-options" role="group" aria-label="Карты списка"></div>
+  <p id="no-card-options" class="hint" hidden>Подходящих названий нет.</p>
+  <form method="dialog"><button class="primary">Готово</button></form>
+</dialog>
+<dialog id="draft" aria-labelledby="draft-title">
+  <h2 id="draft-title">Сообщение продавцу</h2>
+  <textarea id="message" aria-label="Текст сообщения" rows="9" readonly></textarea>
+  <div class="actions">
+    <button id="copy-again" class="primary" type="button">Копировать текст</button>
+    <form method="dialog"><button>Закрыть</button></form>
+    <p id="copy-status" class="hint" role="status"></p>
+  </div>
+</dialog>
+<script id="report-data" type="application/json">__REPORT_DATA__</script>
+<script>
+  'use strict';
+  const { cards, offers, errors } = JSON.parse(document.getElementById('report-data').textContent);
+  const cardGroups = new Map();
+  const sellerGroups = new Map();
+  const selection = new Map();
+  const visibleCards = new Set(cards.map(card => card.key));
+  const cardAverages = new Map();
+  for (const offer of offers) {
+    if (!cardAverages.has(offer.card)) cardAverages.set(offer.card, {});
+    cardAverages.get(offer.card)[offer.foil ? 'foil' : 'nonFoil'] = offer.average;
+  }
+  const currency = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2, minimumFractionDigits: 0 });
+  const money = cents => currency.format(cents / 100);
+  const numeric = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+  const results = document.getElementById('results');
+  const sort = document.getElementById('sort');
+  const cardButton = document.getElementById('by-card');
+  const sellerButton = document.getElementById('by-seller');
+  const dialog = document.getElementById('draft');
+  const message = document.getElementById('message');
+  const copyStatus = document.getElementById('copy-status');
+  const includeFoil = document.getElementById('include-foil');
+  const cheapestOnly = document.getElementById('cheapest-only');
+  const chooseCards = document.getElementById('choose-cards');
+  const cardPicker = document.getElementById('card-picker');
+  const cardSearch = document.getElementById('card-search');
+  const cardPriceSort = document.getElementById('card-price-sort');
+  const cardOptions = document.getElementById('card-options');
+  const noCardOptions = document.getElementById('no-card-options');
+  let view = 'card';
+  const orders = { card: 'input', seller: 'coverage' };
+
+  offers.sort((a, b) => a.price - b.price);
+  offers.forEach((offer, id) => { offer.id = id; });
+
+  function rebuildGroups() {
+    cardGroups.clear();
+    sellerGroups.clear();
+    for (const card of cards) {
+      if (visibleCards.has(card.key)) cardGroups.set(card.key, { ...card, offers: [] });
+    }
+    let visibleCount = 0;
+    for (const offer of offers) {
+      const card = cardGroups.get(offer.card);
+      if (!card) continue;
+      if (offer.foil && !includeFoil.checked) continue;
+      if (!sellerGroups.has(offer.seller)) {
+        sellerGroups.set(offer.seller, {
+          key: offer.seller, name: offer.sellerName, city: offer.city, profile: offer.profile,
+          offers: [], cheapest: new Map(),
+        });
+      }
+      const seller = sellerGroups.get(offer.seller);
+      if (seller.cheapest.has(offer.card)) {
+        if (cheapestOnly.checked) continue;
+      } else {
+        seller.cheapest.set(offer.card, offer);
+      }
+      seller.offers.push(offer);
+      card.offers.push(offer);
+      visibleCount += 1;
+    }
+    const found = [...cardGroups.values()].filter(card => card.offers.length).length;
+    document.getElementById('overview').textContent = `Найдено карт: ${found} из ${visibleCards.size} · Предложений: ${visibleCount} · Продавцов: ${sellerGroups.size}`;
+    chooseCards.textContent = `Выбрать карты · ${visibleCards.size} из ${cards.length}`;
+    for (const seller of sellerGroups.values()) seller.comparison = comparePrices(seller.offers, () => 1);
+  }
+
+  if (errors.length) {
+    const notice = document.getElementById('errors');
+    notice.hidden = false;
+    notice.textContent = `Поиск завершён частично. ${errors.join(' · ')}`;
+  }
+
+  function element(tag, text = '', className = '') {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = className;
+    return node;
+  }
+
+  function link(label, url) {
+    if (!url) return element('span', label);
+    const node = element('a', label);
+    node.href = url;
+    node.target = '_blank';
+    node.rel = 'noopener noreferrer';
+    return node;
+  }
+
+  function renderCardOptions() {
+    const query = cardSearch.value.trim().toLocaleLowerCase();
+    const fragment = document.createDocumentFragment();
+    const matches = cards.filter(card => card.name.toLocaleLowerCase().includes(query));
+    if (cardPriceSort.value) {
+      const [finish, order] = cardPriceSort.value.split(':');
+      const direction = order === 'desc' ? -1 : 1;
+      const rank = card => {
+        const average = cardAverages.get(card.key)?.[finish];
+        return average === undefined ? Infinity : direction * average;
+      };
+      matches.sort((a, b) => rank(a) - rank(b));
+    }
+    for (const card of matches) {
+      const option = element('label', '', 'card-option');
+      const check = element('input');
+      check.type = 'checkbox';
+      check.checked = visibleCards.has(card.key);
+      check.addEventListener('change', () => {
+        if (check.checked) visibleCards.add(card.key);
+        else visibleCards.delete(card.key);
+        refreshFilters();
+      });
+      option.append(check, element('span', card.name, 'card-option-name'));
+      const average = cardAverages.get(card.key);
+      if (average) {
+        const prices = element('span', '', 'card-option-prices hint');
+        prices.title = 'Средние цены за копию по всем найденным предложениям';
+        if (average.nonFoil !== undefined) prices.append(element('span', `Non-foil ${money(average.nonFoil)}`, 'money'));
+        if (average.foil !== undefined) prices.append(element('span', `Foil ${money(average.foil)}`, 'money'));
+        option.append(prices);
+      } else {
+        option.append(element('span', 'Без предложений', 'hint'));
+      }
+      fragment.append(option);
+    }
+    cardOptions.replaceChildren(fragment);
+    noCardOptions.hidden = matches.length > 0;
+  }
+
+  function setAllCards(visible) {
+    visibleCards.clear();
+    if (visible) {
+      for (const card of cards) visibleCards.add(card.key);
+    }
+    renderCardOptions();
+    refreshFilters();
+  }
+
+  function comparePrices(items, quantity) {
+    let actual = 0;
+    let average = 0;
+    for (const offer of items) {
+      const count = quantity(offer);
+      actual += count * offer.price;
+      average += count * offer.average;
+    }
+    return { actual, average, delta: actual - average };
+  }
+
+  function showComparison(node, { actual, average, delta }, context) {
+    const percent = average ? ` (${numeric.format(delta / average * 100)}%)` : '';
+    const label = delta < 0 ? `Выгода ${money(-delta)}` : delta > 0 ? `Переплата ${money(delta)}` : 'По средней цене';
+    node.textContent = `${label}${delta ? percent : ''}`;
+    node.className = `comparison ${delta < 0 ? 'below' : delta > 0 ? 'above' : 'hint'}`;
+    node.title = `${context}. У продавца ${money(actual)} · по средним ценам ${money(average)}`;
+  }
+
+  function offerTable(group, onSelection) {
+    const scroller = element('div', '', 'table-scroll');
+    const table = element('table');
+    const head = table.createTHead().insertRow();
+    for (const label of ['Выбрать', 'Карта', 'Цена за шт.', 'К средней', 'В наличии', 'Шт. к покупке', 'Продавец', 'Объявление']) {
+      const th = element('th', label);
+      th.scope = 'col';
+      head.append(th);
+    }
+    const body = table.createTBody();
+    const ranked = orders[view] === 'savings'
+      ? [...group.offers].sort((a, b) => offerSavings(b) - offerSavings(a) || a.price - b.price)
+      : group.offers;
+    for (const offer of ranked) {
+      const row = body.insertRow();
+      const checkbox = element('input');
+      checkbox.type = 'checkbox';
+      checkbox.setAttribute('aria-label', `Выбрать ${offer.name} у ${offer.sellerName} за ${money(offer.price)}`);
+      checkbox.checked = selection.has(offer.id);
+      row.insertCell().append(checkbox);
+
+      const card = row.insertCell();
+      card.append(link(offer.name, offer.url), element('span', offer.foil ? 'Foil' : 'Non-foil', 'finish'));
+      const price = row.insertCell();
+      price.className = 'money';
+      price.textContent = money(offer.price);
+      const difference = row.insertCell();
+      difference.className = offer.difference < 0 ? 'below money' : offer.difference > 0 ? 'above money' : 'money';
+      difference.textContent = `${numeric.format(offer.difference)}%`;
+      difference.title = `Средняя цена ${offer.foil ? 'foil' : 'non-foil'} — ${money(offer.average)}`;
+      row.insertCell().textContent = offer.quantity;
+
+      const quantity = element('input');
+      quantity.type = 'number';
+      quantity.min = '1';
+      quantity.max = offer.quantity;
+      quantity.value = selection.get(offer.id) ?? Math.min(offer.quantity, cardGroups.get(offer.card).quantity);
+      quantity.setAttribute('aria-label', `Количество ${offer.name}`);
+      row.insertCell().append(quantity);
+      const update = () => {
+        const count = Math.max(1, Math.min(offer.quantity, Math.trunc(quantity.valueAsNumber) || 1));
+        quantity.value = count;
+        if (checkbox.checked) selection.set(offer.id, count);
+        else selection.delete(offer.id);
+        onSelection?.();
+      };
+      checkbox.addEventListener('change', update);
+      quantity.addEventListener('change', update);
+
+      const seller = row.insertCell();
+      seller.append(link(offer.sellerName, offer.profile));
+      if (offer.city) seller.append(element('span', offer.city, 'finish'));
+      row.insertCell().textContent = offer.details;
+    }
+    scroller.append(table);
+    return scroller;
+  }
+
+  async function copyDraft() {
+    try {
+      await navigator.clipboard.writeText(message.value);
+      copyStatus.textContent = 'Текст скопирован';
+      return;
+    } catch {
+      message.focus();
+      message.select();
+    }
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { /* Leave the text selected. */ }
+    copyStatus.textContent = copied ? 'Текст скопирован' : 'Нажмите Ctrl+C или ⌘C, чтобы скопировать выделенный текст.';
+  }
+
+  function sellerActions(seller) {
+    const actions = element('div', '', 'actions');
+    const copy = element('button', 'Скопировать сообщение', 'primary');
+    const total = element('span', '', 'hint');
+    const comparison = element('span', '', 'comparison');
+    const selected = () => seller.offers.filter(offer => selection.has(offer.id));
+    const selectedPrices = items => comparePrices(items, offer => selection.get(offer.id));
+    const update = () => {
+      const items = selected();
+      const prices = selectedPrices(items);
+      copy.disabled = items.length === 0;
+      total.textContent = items.length
+        ? `Выбрано — ${money(prices.actual)} · по средним ценам ${money(prices.average)}`
+        : 'Выберите предложения для сообщения';
+      comparison.hidden = items.length === 0;
+      showComparison(comparison, prices, 'Выбранные предложения с учётом количества');
+    };
+    copy.addEventListener('click', () => {
+      const items = selected();
+      const lines = items.map(offer => {
+        const count = selection.get(offer.id);
+        const finish = offer.foil ? ' (foil)' : '';
+        const price = count === 1 ? money(offer.price) : `${money(offer.price)} за шт. = ${money(count * offer.price)}`;
+        return `${count} × ${offer.name}${finish} — ${price}`;
+      });
+      message.value = ['Добрый день, хочу приобрести у вас', ...lines, '',
+        `Суммарно вышло — ${money(selectedPrices(items).actual)}`,
+        'Сколько будет стоить отправка в г. Екатеринбург? Желательно через Ozon.'].join('\n');
+      copyStatus.textContent = '';
+      dialog.showModal();
+      void copyDraft();
+    });
+    update();
+    actions.append(copy, total, comparison);
+    if (seller.profile) actions.append(link('Торговый профиль', seller.profile));
+    return { actions, update };
+  }
+
+  function renderGroup(group) {
+    const item = element('details', '', 'group');
+    item.dataset.key = group.key;
+    const summary = element('summary');
+    const count = view === 'card'
+      ? `Нужно ${group.quantity} шт. · предложений: ${group.offers.length}`
+      : `Разных карт: ${group.cheapest.size} из ${visibleCards.size} · предложений: ${group.offers.length}`;
+    const meta = [count];
+    if (view === 'seller' && group.city) meta.push(group.city);
+    if (group.offers.length) meta.push(`от ${money(group.offers[0].price)}`);
+    if (group.failed) meta.push('поиск неполный');
+    summary.append(element('h2', group.name), element('span', meta.join(' · '), 'group-meta'));
+    if (view === 'seller') {
+      const comparison = element('span');
+      showComparison(comparison, group.comparison, 'По одной копии из каждого видимого предложения');
+      summary.append(comparison);
+    }
+    item.append(summary);
+    const groupView = view;
+    item.addEventListener('toggle', () => {
+      if (!item.open || item.children.length > 1) return;
+      const body = element('div', '', 'group-body');
+      if (!group.offers.length) {
+        const message = group.failed ? 'Запрос не выполнен.' : 'Нет предложений с текущими фильтрами.';
+        body.append(element('p', message, 'hint'));
+      } else if (groupView === 'seller') {
+        const { actions, update } = sellerActions(group);
+        body.append(actions, offerTable(group, update));
+      } else {
+        body.append(offerTable(group));
+      }
+      item.append(body);
+    });
+    return item;
+  }
+
+  function offerSavings(offer) {
+    return offer.average - offer.price;
+  }
+
+  function render(expanded = new Set()) {
+    const groups = [...(view === 'card' ? cardGroups : sellerGroups).values()];
+    const cheapest = group => group.offers[0]?.price ?? Infinity;
+    if (orders[view] === 'price') groups.sort((a, b) => cheapest(a) - cheapest(b));
+    if (orders[view] === 'coverage') groups.sort((a, b) => b.cheapest.size - a.cheapest.size || cheapest(a) - cheapest(b));
+    if (orders[view] === 'savings') {
+      const scores = new Map(groups.map(group => [group.key, view === 'seller'
+        ? -group.comparison.delta
+        : group.offers.reduce((best, offer) => Math.max(best, offerSavings(offer)), -Infinity)]));
+      groups.sort((a, b) => scores.get(b.key) - scores.get(a.key) || cheapest(a) - cheapest(b));
+    }
+    const fragment = document.createDocumentFragment();
+    for (const group of groups) fragment.append(renderGroup(group));
+    if (!groups.length) {
+      const empty = visibleCards.size ? 'Нет предложений с текущими фильтрами.' : 'Выберите карты в меню над результатами.';
+      fragment.append(element('p', empty, 'hint'));
+    }
+    results.replaceChildren(fragment);
+    for (const item of results.children) {
+      if (expanded.has(item.dataset.key)) item.open = true;
+    }
+    if (groups.length && !results.querySelector('details[open]')) results.firstElementChild.open = true;
+  }
+
+  function refreshFilters() {
+    const expanded = new Set([...results.querySelectorAll('details[open]')].map(item => item.dataset.key));
+    rebuildGroups();
+    render(expanded);
+  }
+
+  function switchView(next) {
+    view = next;
+    cardButton.setAttribute('aria-pressed', String(view === 'card'));
+    sellerButton.setAttribute('aria-pressed', String(view === 'seller'));
+    const first = view === 'card' ? ['input', 'Как в списке'] : ['coverage', 'По числу разных карт'];
+    sort.replaceChildren(new Option(first[1], first[0]), new Option('По цене', 'price'), new Option('По выгоде', 'savings'));
+    sort.value = orders[view];
+    render();
+  }
+
+  cardButton.addEventListener('click', () => switchView('card'));
+  sellerButton.addEventListener('click', () => switchView('seller'));
+  sort.addEventListener('change', () => { orders[view] = sort.value; render(); });
+  document.getElementById('copy-again').addEventListener('click', () => { void copyDraft(); });
+  includeFoil.addEventListener('change', refreshFilters);
+  cheapestOnly.addEventListener('change', refreshFilters);
+  chooseCards.addEventListener('click', () => {
+    cardSearch.value = '';
+    renderCardOptions();
+    cardPicker.showModal();
+  });
+  cardSearch.addEventListener('input', renderCardOptions);
+  cardPriceSort.addEventListener('change', renderCardOptions);
+  document.getElementById('show-all-cards').addEventListener('click', () => setAllCards(true));
+  document.getElementById('hide-all-cards').addEventListener('click', () => setAllCards(false));
+  rebuildGroups();
+  switchView('card');
+</script>
+</html>

@@ -34,6 +34,7 @@
   .toolbar { justify-content: space-between; }
   .filters { gap: 8px 18px; margin: 0 0 16px; }
   .filters label { display: inline-flex; align-items: center; gap: 5px; }
+  .card-filter { flex: 1 1 220px; max-width: 380px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
   .hint, .group-meta { color: var(--subtle); font-size: .88rem; }
   .notice { margin-top: 16px; padding: 12px 16px; background: #fff4d8; border-radius: 10px; }
   #results { display: grid; gap: 10px; }
@@ -80,6 +81,7 @@
     <label class="sort">Сортировка <select id="sort"></select></label>
   </div>
   <div class="filters" role="group" aria-label="Фильтры предложений">
+    <input id="card-filter" class="card-filter" type="search" placeholder="Карта, продавец: a && b || c" title="Ищет по названию карты и имени продавца. && — и, || — или; приоритет у &&. Несколько слов без операторов ищутся как одна фраза" aria-label="Поиск по карте или продавцу" autocomplete="off">
     <label><input id="include-foil" type="checkbox" checked> Учитывать foil</label>
     <label><input id="cheapest-only" type="checkbox"> Только самое дешёвое у продавца</label>
     <button id="choose-cards" type="button" aria-haspopup="dialog">Выбрать карты</button>
@@ -142,6 +144,7 @@
   const copyStatus = document.getElementById('copy-status');
   const includeFoil = document.getElementById('include-foil');
   const cheapestOnly = document.getElementById('cheapest-only');
+  const cardFilter = document.getElementById('card-filter');
   const chooseCards = document.getElementById('choose-cards');
   const cardPicker = document.getElementById('card-picker');
   const cardSearch = document.getElementById('card-search');
@@ -149,7 +152,29 @@
   const cardOptions = document.getElementById('card-options');
   const noCardOptions = document.getElementById('no-card-options');
   let view = 'card';
+  let query = [];
   const orders = { card: 'input', seller: 'coverage' };
+
+  const fold = value => String(value).toLocaleLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  // `&&` binds tighter than `||`: the query is a list of OR-groups, each group an AND of terms.
+  const parseQuery = value => {
+    const groups = [];
+    let group = [];
+    for (const token of fold(value).split(/(\|\|?|&&)/)) {
+      if (token === '&&') continue;
+      if (token.startsWith('|')) {
+        if (group.length) groups.push(group);
+        group = [];
+        continue;
+      }
+      const term = token.trim();
+      if (term) group.push(term);
+    }
+    if (group.length) groups.push(group);
+    return groups;
+  };
+  const matchesQuery = values => !query.length
+    || query.some(group => group.every(term => values.some(value => fold(value).includes(term))));
 
   offers.sort((a, b) => a.price - b.price);
   offers.forEach((offer, id) => { offer.id = id; });
@@ -157,13 +182,22 @@
   function rebuildGroups() {
     cardGroups.clear();
     sellerGroups.clear();
+    const cardByKey = new Map(cards.map(card => [card.key, card]));
+    const cardMatches = new Map();
+    const cardMatched = card => {
+      if (!cardMatches.has(card.key)) cardMatches.set(card.key, matchesQuery([card.name, card.key]));
+      return cardMatches.get(card.key);
+    };
     for (const card of cards) {
-      if (visibleCards.has(card.key)) cardGroups.set(card.key, { ...card, offers: [] });
+      if (visibleCards.has(card.key) && cardMatched(card)) cardGroups.set(card.key, { ...card, offers: [] });
     }
     let visibleCount = 0;
     for (const offer of offers) {
-      const card = cardGroups.get(offer.card);
+      if (!visibleCards.has(offer.card)) continue;
+      const card = cardByKey.get(offer.card);
       if (!card) continue;
+      // A term may match either the card name or the seller name.
+      if (!cardMatched(card) && !matchesQuery([card.name, card.key, offer.sellerName])) continue;
       if (offer.foil && !includeFoil.checked) continue;
       if (!sellerGroups.has(offer.seller)) {
         sellerGroups.set(offer.seller, {
@@ -177,12 +211,13 @@
       } else {
         seller.cheapest.set(offer.card, offer);
       }
+      if (!cardGroups.has(offer.card)) cardGroups.set(offer.card, { ...card, offers: [] });
       seller.offers.push(offer);
-      card.offers.push(offer);
+      cardGroups.get(offer.card).offers.push(offer);
       visibleCount += 1;
     }
     const found = [...cardGroups.values()].filter(card => card.offers.length).length;
-    document.getElementById('overview').textContent = `Найдено карт: ${found} из ${visibleCards.size} · Предложений: ${visibleCount} · Продавцов: ${sellerGroups.size}`;
+    document.getElementById('overview').textContent = `Найдено карт: ${found} из ${cardGroups.size} · Предложений: ${visibleCount} · Продавцов: ${sellerGroups.size}`;
     chooseCards.textContent = `Выбрать карты · ${visibleCards.size} из ${cards.length}`;
     for (const seller of sellerGroups.values()) seller.comparison = comparePrices(seller.offers, () => 1);
   }
@@ -393,7 +428,7 @@
     const summary = element('summary');
     const count = view === 'card'
       ? `Нужно ${group.quantity} шт. · предложений: ${group.offers.length}`
-      : `Разных карт: ${group.cheapest.size} из ${visibleCards.size} · предложений: ${group.offers.length}`;
+      : `Разных карт: ${group.cheapest.size} из ${cardGroups.size} · предложений: ${group.offers.length}`;
     const meta = [count];
     if (view === 'seller' && group.city) meta.push(group.city);
     if (group.offers.length) meta.push(`от ${money(group.offers[0].price)}`);
@@ -441,7 +476,9 @@
     const fragment = document.createDocumentFragment();
     for (const group of groups) fragment.append(renderGroup(group));
     if (!groups.length) {
-      const empty = visibleCards.size ? 'Нет предложений с текущими фильтрами.' : 'Выберите карты в меню над результатами.';
+      const empty = !visibleCards.size
+        ? 'Выберите карты в меню над результатами.'
+        : query.length ? 'По запросу ничего не найдено в текущей выборке.' : 'Нет предложений с текущими фильтрами.';
       fragment.append(element('p', empty, 'hint'));
     }
     results.replaceChildren(fragment);
@@ -473,6 +510,12 @@
   document.getElementById('copy-again').addEventListener('click', () => { void copyDraft(); });
   includeFoil.addEventListener('change', refreshFilters);
   cheapestOnly.addEventListener('change', refreshFilters);
+  const updateCardFilter = () => {
+    query = parseQuery(cardFilter.value);
+    refreshFilters();
+  };
+  cardFilter.addEventListener('input', updateCardFilter);
+  cardFilter.addEventListener('search', updateCardFilter);
   chooseCards.addEventListener('click', () => {
     cardSearch.value = '';
     renderCardOptions();

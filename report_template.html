@@ -1,34 +1,90 @@
 <!doctype html>
 <html lang="ru">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Поиск карт · Topdeck</title>
+<script>
+  try {
+    const savedTheme = localStorage.getItem('topdeck-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = savedTheme ? savedTheme : prefersDark ? 'dark' : 'light';
+  } catch (error) {
+    document.documentElement.dataset.theme = 'light';
+  }
+</script>
 <style>
   :root {
     color-scheme: light;
     font: 16px/1.5 system-ui, sans-serif;
-    color: #242927;
-    background: #f3f5f0;
+    --bg: #f3f5f0;
+    --ink: #242927;
     --paper: #fff;
     --subtle: #52615b;
     --line: #dce4dc;
     --accent: #205342;
+    --accent-ink: #fff;
+    --header-bg: #163f32;
+    --header-ink: #fff;
+    --header-muted: #dcece3;
+    --notice-bg: #fff4d8;
+    --notice-ink: #242927;
+    --code-bg: #eef2ec;
+    --field-bg: #fbfdf9;
+    --below: #126039;
+    --above: #a32637;
+    --gold: #c8870c;
+    --mark-off: #c3ccc5;
+    --badge-bg: #fbf1d8;
+    --badge-ink: #8a5c00;
+    --focus: #347a62;
+    --foil-line: #8b5cf6;
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101513;
+    --ink: #e6ece8;
+    --paper: #18201d;
+    --subtle: #9fb0a8;
+    --line: #2c3833;
+    --accent: #5aa88a;
+    --accent-ink: #07130e;
+    --header-bg: #0e2921;
+    --header-ink: #f0f6f2;
+    --header-muted: #b9cfc4;
+    --notice-bg: #3a2f16;
+    --notice-ink: #f1e3bd;
+    --code-bg: #22302a;
+    --field-bg: #131a17;
+    --below: #6fd39b;
+    --above: #ff8f9f;
+    --gold: #e9b44c;
+    --mark-off: #4a5a53;
+    --badge-bg: #3a2f16;
+    --badge-ink: #f0d49a;
+    --focus: #6fc3a1;
+    --foil-line: #b794f6;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; }
-  main { width: min(1120px, calc(100% - 32px)); margin: 36px auto 70px; }
-  header { padding: clamp(24px, 5vw, 48px); border-radius: 20px; background: #163f32; color: #fff; }
+  body { margin: 0; color: var(--ink); background: var(--bg); }
+  main { width: min(1180px, calc(100% - 32px)); margin: 36px auto 70px; }
+  header { padding: clamp(24px, 5vw, 48px); border-radius: 20px; background: var(--header-bg); color: var(--header-ink); }
+  .header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .theme-toggle { background: #ffffff1f; color: var(--header-ink); border-color: #ffffff3d; padding: 6px 12px; font-size: .9rem; }
+  .theme-toggle:hover { background: #ffffff2e; }
   h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.2rem); letter-spacing: -.05em; }
-  header p { margin: 5px 0 0; color: #dcece3; }
+  header p { margin: 5px 0 0; color: var(--header-muted); }
   h2 { font-size: 1.15rem; margin: 0; }
   p { margin: 0; }
   button, select, input, textarea { font: inherit; }
   button, select { border: 1px solid var(--line); background: var(--paper); color: inherit; border-radius: 8px; padding: 8px 12px; }
   button { cursor: pointer; }
-  button[aria-pressed="true"], .primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #347a62; outline-offset: 3px; }
+  button:disabled { cursor: progress; opacity: .6; }
+  button[aria-pressed="true"], .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   a { color: var(--accent); text-underline-offset: .18em; }
+  code { font: .9em ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--code-bg); padding: 1px 4px; border-radius: 4px; }
   .toolbar { margin: 24px 0 16px; }
   .toolbar, .tabs, .actions, .sort, .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .toolbar { justify-content: space-between; }
@@ -36,43 +92,124 @@
   .filters label { display: inline-flex; align-items: center; gap: 5px; }
   .card-filter { flex: 1 1 220px; max-width: 380px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
   .hint, .group-meta { color: var(--subtle); font-size: .88rem; }
-  .notice { margin-top: 16px; padding: 12px 16px; background: #fff4d8; border-radius: 10px; }
+  .notice { margin-top: 16px; padding: 12px 16px; background: var(--notice-bg); color: var(--notice-ink); border-radius: 10px; }
+  .found { color: var(--below); }
+  .warn { color: var(--above); }
+
+  .panel { margin-top: 18px; padding: 16px 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
+  .moxfield { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .moxfield input[type="url"] { flex: 1 1 300px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+  .deck-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .deck-grid { grid-template-columns: 1fr; } }
+  #deck-input {
+    width: 100%; min-height: 180px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 10px; resize: vertical; background: var(--field-bg); color: var(--ink);
+    font: .92rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .deck-column .actions { margin-top: 10px; }
+  .button-link {
+    display: inline-block; padding: 8px 12px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--paper); text-decoration: none;
+  }
+  .deck-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .deck-filter { width: 100%; margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+  .deck-list .hint { padding: 10px 12px; }
+  .deck-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: .92rem; }
+  .deck-item + .deck-item { border-top: 1px solid var(--line); }
+  .deck-name { flex: 1; overflow-wrap: anywhere; }
+  .deck-status { color: var(--subtle); font-size: .8rem; white-space: nowrap; }
+  .deck-status.found { color: var(--below); }
+  .mark { border: 0; background: none; padding: 2px 4px; font-size: 1.15rem; line-height: 1; color: var(--mark-off); }
+  .mark[aria-pressed="true"] { color: var(--gold); }
+  .thumb { display: block; width: 30px; height: auto; border-radius: 4px; }
+  .trend { font-size: .8rem; font-weight: 700; white-space: nowrap; }
+  summary .trend { margin-left: 12px; }
+
   #results { display: grid; gap: 10px; }
   .group { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   summary { padding: 15px 18px; cursor: pointer; }
   summary h2 { display: inline; margin-left: 4px; }
   summary .group-meta { margin-left: 12px; }
+  .summary-thumb { width: 34px; height: auto; border-radius: 4px; vertical-align: middle; margin-right: 10px; }
+  .badge { display: inline-block; margin-left: 12px; padding: 1px 8px; border-radius: 99px; background: var(--badge-bg); color: var(--badge-ink); font-size: .78rem; vertical-align: middle; }
   .comparison { display: inline-block; margin-left: 12px; font-size: .88rem; }
   .actions .comparison { margin-left: 0; }
   .group-body { padding: 0 16px 16px; }
   .actions { margin: 0 0 12px; gap: 12px; }
+  .select-all { display: inline-flex; align-items: center; gap: 5px; }
+  .history { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: grid; gap: 6px; }
+  .history-row { display: flex; align-items: center; gap: 10px; font-size: .85rem; flex-wrap: wrap; }
+  .history-label { width: 66px; color: var(--subtle); }
+  .spark { width: 160px; height: 34px; flex: none; }
+  .spark.line-nonfoil polyline { stroke: var(--accent); }
+  .spark.line-foil polyline { stroke: var(--foil-line); }
   .table-scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
   th, td { padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: top; }
   th { color: var(--subtle); font-size: .82rem; font-weight: 650; }
-  input[type="number"] { width: 5.2em; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; }
+  input[type="number"] { width: 5.2em; max-width: 100%; border: 1px solid var(--line); background: var(--paper); color: inherit; border-radius: 5px; }
   input[type="checkbox"] { accent-color: var(--accent); }
   .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .below { color: #126039; font-weight: 700; }
-  .above { color: #a32637; font-weight: 700; }
+  .below { color: var(--below); font-weight: 700; }
+  .above { color: var(--above); font-weight: 700; }
   .finish { display: block; font-size: .8rem; color: var(--subtle); }
-  dialog { width: min(540px, calc(100% - 32px)); padding: 22px; border: 1px solid var(--line); border-radius: 14px; }
+  dialog { width: min(540px, calc(100% - 32px)); padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); }
   dialog::backdrop { background: #162a24a8; }
-  dialog textarea { width: 100%; margin-top: 12px; padding: 10px; resize: vertical; }
+  dialog textarea { width: 100%; margin-top: 12px; padding: 10px; resize: vertical; background: var(--field-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
   dialog .actions { margin: 8px 0 0; }
-  .card-search { display: block; width: 100%; margin: 12px 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .card-search { display: block; width: 100%; margin: 12px 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: inherit; }
   .card-options { max-height: min(45vh, 360px); overflow: auto; margin: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .card-option { display: flex; align-items: baseline; gap: 8px; padding: 7px 4px; }
+  .card-option { display: flex; align-items: center; gap: 8px; padding: 7px 4px; }
+  .card-option .thumb { width: 26px; }
   .card-option-name { flex: 1; overflow-wrap: anywhere; }
   .card-option-prices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 8px; }
   .card-option + .card-option { border-top: 1px solid var(--line); }
 </style>
+</head>
+<body>
 <main>
   <header>
-    <h1>Поиск карт</h1>
-    <p id="overview"></p>
+    <div class="header-top">
+      <h1>Поиск карт</h1>
+      <button id="theme-toggle" class="theme-toggle" type="button">Тёмная тема</button>
+    </div>
+    <p id="overview">Добавьте карты в список и запустите поиск.</p>
   </header>
+
+  <section id="deck-panel" class="panel" aria-labelledby="deck-title" hidden>
+    <div class="panel-head">
+      <h2 id="deck-title">Список карт</h2>
+      <span id="deck-summary" class="hint"></span>
+    </div>
+    <div class="moxfield">
+      <input id="moxfield-url" type="url" placeholder="https://moxfield.com/decks/… — вишлист или колода" aria-label="Ссылка на вишлист Moxfield" autocomplete="off" spellcheck="false">
+      <button id="moxfield-load" type="button">Загрузить из Moxfield</button>
+      <label class="hint"><input id="moxfield-append" type="checkbox"> добавить к списку</label>
+      <span id="moxfield-status" class="hint" role="status"></span>
+    </div>
+    <div class="deck-grid">
+      <div class="deck-column">
+        <textarea id="deck-input" rows="8" spellcheck="false" aria-label="Список карт"
+          placeholder="4 Lightning Bolt&#10;1 Sol Ring&#10;1 Grolnok, the Omnivore (VOW) 324"></textarea>
+        <div class="actions">
+          <button id="scan" class="primary" type="button">Сканировать</button>
+          <a id="download" class="button-link" href="/report.html?download=1">Скачать отчёт</a>
+          <span id="scan-status" class="hint" role="status"></span>
+        </div>
+        <p id="deck-error" class="notice" role="alert" hidden></p>
+        <p class="hint">Одна карта на строку. Строки из экспорта колоды вроде <code>1 Hero (TFIN) 32 *F*</code> тоже подходят. Ctrl+Enter запускает поиск.</p>
+        <p class="hint">Звезда отмечает обязательные карты: во вкладке продавцов останутся только те, у кого есть все отмеченные.</p>
+      </div>
+      <div class="deck-column">
+        <input id="deck-filter" class="deck-filter" type="search" placeholder="Поиск по картам списка" aria-label="Поиск по картам списка" autocomplete="off">
+        <ul id="deck-list" class="deck-list" aria-label="Карты списка"></ul>
+      </div>
+    </div>
+  </section>
+
   <p id="errors" class="notice" role="status" hidden></p>
+
   <div class="toolbar">
     <div class="tabs" role="group" aria-label="Группировка">
       <button id="by-card" type="button" aria-pressed="true">По картам</button>
@@ -88,6 +225,7 @@
   </div>
   <section id="results" aria-label="Результаты поиска"></section>
 </main>
+
 <dialog id="card-picker" aria-labelledby="card-picker-title">
   <h2 id="card-picker-title">Карты в отчёте</h2>
   <input id="card-search" class="card-search" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию карты" autofocus>
@@ -119,23 +257,51 @@
     <p id="copy-status" class="hint" role="status"></p>
   </div>
 </dialog>
+
 <script id="report-data" type="application/json">__REPORT_DATA__</script>
+<script id="deck-text" type="application/json">__DECK_TEXT__</script>
 <script>
   'use strict';
-  const { cards, offers, errors } = JSON.parse(document.getElementById('report-data').textContent);
-  const cardGroups = new Map();
-  const sellerGroups = new Map();
-  const selection = new Map();
-  const visibleCards = new Set(cards.map(card => card.key));
-  const cardAverages = new Map();
-  for (const offer of offers) {
-    if (!cardAverages.has(offer.card)) cardAverages.set(offer.card, {});
-    cardAverages.get(offer.card)[offer.foil ? 'foil' : 'nonFoil'] = offer.average;
-  }
+  const LIVE = __LIVE__;
+  const INITIAL = JSON.parse(document.getElementById('report-data').textContent);
+  const INITIAL_DECK = JSON.parse(document.getElementById('deck-text').textContent);
+  const PINNED_MOXFIELD = __MOXFIELD_URL__;
+
+  let cards = [];
+  let offers = [];
+  let errors = [];
+  let cardGroups = new Map();
+  let sellerGroups = new Map();
+  let selection = new Map();
+  let visibleCards = new Set();
+  let cardAverages = new Map();
+  let keyGroups = new Map();
+  let parsedCards = [];
+  let lastScannedText = null;
+  let query = [];
+  let view = 'card';
+  const orders = { card: 'input', seller: 'coverage' };
+
+  const MANDATORY_STORE = 'topdeck-mandatory';
+  const loadMandatory = () => {
+    try {
+      const value = JSON.parse(localStorage.getItem(MANDATORY_STORE) || '[]');
+      return new Set(Array.isArray(value) ? value : []);
+    } catch {
+      return new Set();
+    }
+  };
+  const mandatory = loadMandatory();
+  const saveMandatory = () => {
+    try { localStorage.setItem(MANDATORY_STORE, JSON.stringify([...mandatory])); } catch { /* Игнорируем переполнение хранилища. */ }
+  };
+
   const currency = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2, minimumFractionDigits: 0 });
   const money = cents => currency.format(cents / 100);
   const numeric = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+
   const results = document.getElementById('results');
+  const overview = document.getElementById('overview');
   const sort = document.getElementById('sort');
   const cardButton = document.getElementById('by-card');
   const sellerButton = document.getElementById('by-seller');
@@ -151,9 +317,18 @@
   const cardPriceSort = document.getElementById('card-price-sort');
   const cardOptions = document.getElementById('card-options');
   const noCardOptions = document.getElementById('no-card-options');
-  let view = 'card';
-  let query = [];
-  const orders = { card: 'input', seller: 'coverage' };
+  const deckPanel = document.getElementById('deck-panel');
+  const deckInput = document.getElementById('deck-input');
+  const deckFilter = document.getElementById('deck-filter');
+  const deckList = document.getElementById('deck-list');
+  const moxfieldUrl = document.getElementById('moxfield-url');
+  const moxfieldLoad = document.getElementById('moxfield-load');
+  const moxfieldAppend = document.getElementById('moxfield-append');
+  const moxfieldStatus = document.getElementById('moxfield-status');
+  const deckSummary = document.getElementById('deck-summary');
+  const deckError = document.getElementById('deck-error');
+  const scanButton = document.getElementById('scan');
+  const scanStatus = document.getElementById('scan-status');
 
   const fold = value => String(value).toLocaleLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
   // `&&` binds tighter than `||`: the query is a list of OR-groups, each group an AND of terms.
@@ -176,8 +351,153 @@
   const matchesQuery = values => !query.length
     || query.some(group => group.every(term => values.some(value => fold(value).includes(term))));
 
-  offers.sort((a, b) => a.price - b.price);
-  offers.forEach((offer, id) => { offer.id = id; });
+  function element(tag, text = '', className = '') {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = className;
+    return node;
+  }
+
+  function link(label, url) {
+    if (!url) return element('span', label);
+    const node = element('a', label);
+    node.href = url;
+    node.target = '_blank';
+    node.rel = 'noopener noreferrer';
+    return node;
+  }
+
+  function thumbnail(url, className) {
+    if (!url) return null;
+    const image = element('img', '', className);
+    image.src = url;
+    image.alt = '';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    return image;
+  }
+
+  function historyTrend(history) {
+    const points = history?.points;
+    if (!Array.isArray(points) || points.length < 2) return null;
+    const last = points[points.length - 1];
+    for (const [index, name] of [[1, 'Non-foil'], [2, 'Foil']]) {
+      const current = last[index];
+      if (current == null) continue;
+      let previous = null;
+      for (let position = points.length - 2; position >= 0; position -= 1) {
+        if (points[position][index] != null) {
+          previous = points[position][index];
+          break;
+        }
+      }
+      if (previous == null || previous === current) continue;
+      const percent = Math.round((current - previous) / previous * 1000) / 10;
+      return {
+        label: `${numeric.format(percent)}%`,
+        className: percent < 0 ? 'below' : 'above',
+        title: `${name}: ${money(previous)} → ${money(current)} с прошлого скана`,
+      };
+    }
+    return null;
+  }
+
+  function sparkline(values, className, caption) {
+    const width = 160;
+    const height = 34;
+    const padding = 3;
+    const prices = values.map(([, price]) => price);
+    const low = Math.min(...prices);
+    const high = Math.max(...prices);
+    const span = high - low || 1;
+    const step = (width - padding * 2) / Math.max(1, values.length - 1);
+    const points = values.map(([, price], index) => {
+      const x = padding + index * step;
+      const y = padding + (height - padding * 2) * (1 - (price - low) / span);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('class', `spark ${className}`);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', caption);
+    const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    polyline.setAttribute('points', points);
+    polyline.setAttribute('fill', 'none');
+    polyline.setAttribute('stroke-width', '2');
+    polyline.setAttribute('stroke-linecap', 'round');
+    polyline.setAttribute('stroke-linejoin', 'round');
+    const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    title.textContent = caption;
+    svg.append(polyline, title);
+    return svg;
+  }
+
+  function historyBlock(card) {
+    const history = card.history;
+    const points = history?.points;
+    if (!Array.isArray(points) || points.length < 2) return null;
+    const block = element('div', '', 'history');
+    for (const [index, name, className, minimum] of [
+      [1, 'Non-foil', 'line-nonfoil', history.min?.[0]],
+      [2, 'Foil', 'line-foil', history.min?.[1]],
+    ]) {
+      const values = points
+        .map(point => [point[0] * 1000, point[index]])
+        .filter(([, price]) => price != null);
+      if (values.length < 2) continue;
+      const first = values[0][1];
+      const last = values[values.length - 1][1];
+      const caption = `${name}: ${values.length} сканов, от ${money(first)} до ${money(last)}`;
+      const row = element('div', '', 'history-row');
+      row.append(element('span', name, 'history-label'));
+      row.append(sparkline(values, className, caption));
+      row.append(element('span', `${money(first)} → ${money(last)}`, 'hint'));
+      if (minimum != null) row.append(element('span', `минимум ${money(minimum)}`, 'hint'));
+      block.append(row);
+    }
+    return block.children.length ? block : null;
+  }
+
+  function requiredCardKeys() {    const required = new Set();
+    for (const key of mandatory) {
+      const card = keyGroups.get(key);
+      if (card && visibleCards.has(card.key)) required.add(card.key);
+    }
+    return [...required];
+  }
+
+  function mandatoryGroupKeys() {
+    const keys = new Set();
+    for (const key of mandatory) {
+      const card = keyGroups.get(key);
+      if (card) keys.add(card.key);
+    }
+    return keys;
+  }
+
+  function applyReport(next, reset) {
+    cards = Array.isArray(next.cards) ? next.cards : [];
+    offers = (Array.isArray(next.offers) ? next.offers : []).slice().sort((a, b) => a.price - b.price);
+    offers.forEach((offer, id) => { offer.id = id; });
+    errors = Array.isArray(next.errors) ? next.errors : [];
+    keyGroups = new Map();
+    for (const card of cards) {
+      const keys = Array.isArray(card.keys) && card.keys.length ? card.keys : [card.key];
+      for (const key of keys) keyGroups.set(key, card);
+    }
+    cardAverages = new Map();
+    for (const offer of offers) {
+      if (!cardAverages.has(offer.card)) cardAverages.set(offer.card, {});
+      cardAverages.get(offer.card)[offer.foil ? 'foil' : 'nonFoil'] = offer.average;
+    }
+    if (reset) visibleCards = new Set(cards.map(card => card.key));
+    selection = new Map();
+    const notice = document.getElementById('errors');
+    notice.hidden = !errors.length;
+    notice.textContent = errors.length ? `Поиск завершён частично. ${errors.join(' · ')}` : '';
+    refreshFilters();
+  }
 
   function rebuildGroups() {
     cardGroups.clear();
@@ -202,10 +522,11 @@
       if (!sellerGroups.has(offer.seller)) {
         sellerGroups.set(offer.seller, {
           key: offer.seller, name: offer.sellerName, city: offer.city, profile: offer.profile,
-          offers: [], cheapest: new Map(),
+          offers: [], cheapest: new Map(), cards: new Set(),
         });
       }
       const seller = sellerGroups.get(offer.seller);
+      seller.cards.add(offer.card);
       if (seller.cheapest.has(offer.card)) {
         if (cheapestOnly.checked) continue;
       } else {
@@ -216,38 +537,26 @@
       cardGroups.get(offer.card).offers.push(offer);
       visibleCount += 1;
     }
+    const required = requiredCardKeys();
+    if (view === 'seller' && required.length) {
+      for (const [key, seller] of sellerGroups) {
+        if (!required.every(cardKey => seller.cards.has(cardKey))) sellerGroups.delete(key);
+      }
+    }
     const found = [...cardGroups.values()].filter(card => card.offers.length).length;
-    document.getElementById('overview').textContent = `Найдено карт: ${found} из ${cardGroups.size} · Предложений: ${visibleCount} · Продавцов: ${sellerGroups.size}`;
+    overview.textContent = cards.length || offers.length
+      ? `Найдено карт: ${found} из ${cardGroups.size} · Предложений: ${visibleCount} · Продавцов: ${sellerGroups.size}`
+        + (required.length ? ` · Обязательных карт: ${required.length}` : '')
+        + (view === 'seller' && required.length ? ' · только продавцы с ними' : '')
+      : LIVE ? 'Добавьте карты в список и запустите поиск.' : 'Нет данных поиска.';
     chooseCards.textContent = `Выбрать карты · ${visibleCards.size} из ${cards.length}`;
     for (const seller of sellerGroups.values()) seller.comparison = comparePrices(seller.offers, () => 1);
   }
 
-  if (errors.length) {
-    const notice = document.getElementById('errors');
-    notice.hidden = false;
-    notice.textContent = `Поиск завершён частично. ${errors.join(' · ')}`;
-  }
-
-  function element(tag, text = '', className = '') {
-    const node = document.createElement(tag);
-    node.textContent = text;
-    node.className = className;
-    return node;
-  }
-
-  function link(label, url) {
-    if (!url) return element('span', label);
-    const node = element('a', label);
-    node.href = url;
-    node.target = '_blank';
-    node.rel = 'noopener noreferrer';
-    return node;
-  }
-
   function renderCardOptions() {
-    const query = cardSearch.value.trim().toLocaleLowerCase();
+    const value = cardSearch.value.trim().toLocaleLowerCase();
     const fragment = document.createDocumentFragment();
-    const matches = cards.filter(card => card.name.toLocaleLowerCase().includes(query));
+    const matches = cards.filter(card => card.name.toLocaleLowerCase().includes(value));
     if (cardPriceSort.value) {
       const [finish, order] = cardPriceSort.value.split(':');
       const direction = order === 'desc' ? -1 : 1;
@@ -267,7 +576,10 @@
         else visibleCards.delete(card.key);
         refreshFilters();
       });
-      option.append(check, element('span', card.name, 'card-option-name'));
+      option.append(check);
+      const image = thumbnail(card.image, 'thumb');
+      if (image) option.append(image);
+      option.append(element('span', card.name, 'card-option-name'));
       const average = cardAverages.get(card.key);
       if (average) {
         const prices = element('span', '', 'card-option-prices hint');
@@ -291,6 +603,86 @@
     }
     renderCardOptions();
     refreshFilters();
+  }
+
+  function updateDeckSummary() {
+    const total = parsedCards.reduce((sum, card) => sum + card.quantity, 0);
+    deckSummary.textContent = parsedCards.length
+      ? `Карт: ${parsedCards.length} · экземпляров: ${total}` : '';
+    const filter = fold(deckFilter.value);
+    if (filter) {
+      const shown = parsedCards.filter(card => fold(card.name).includes(filter)).length;
+      deckSummary.append(element('span', ` · показано: ${shown}`, 'hint'));
+    }
+    if (lastScannedText !== null && deckInput.value !== lastScannedText) {
+      deckSummary.append(element('span', ' · список изменён, запустите поиск', 'warn'));
+    }
+  }
+
+  function deckStatus(card, group, count) {
+    const node = element('span', '', 'deck-status');
+    if (!cards.length) return node;
+    if (!group) {
+      node.textContent = 'нет в результатах';
+      return node;
+    }
+    if (group.failed) {
+      node.textContent = 'поиск не удался';
+      node.classList.add('warn');
+      return node;
+    }
+    if (count) {
+      node.textContent = `найдено · ${count}`;
+      node.classList.add('found');
+    } else {
+      node.textContent = 'не найдено';
+    }
+    return node;
+  }
+
+  function renderDeck() {
+    const counts = new Map();
+    for (const offer of offers) counts.set(offer.card, (counts.get(offer.card) || 0) + 1);
+    const filter = fold(deckFilter.value);
+    const fragment = document.createDocumentFragment();
+    let shown = 0;
+    for (const card of parsedCards) {
+      if (filter && !fold(card.name).includes(filter)) continue;
+      shown += 1;
+      const row = element('li', '', 'deck-item');
+      const mark = element('button', '★', 'mark');
+      mark.type = 'button';
+      const pressed = mandatory.has(card.key);
+      mark.setAttribute('aria-pressed', String(pressed));
+      mark.title = pressed
+        ? 'Обязательная: в списке продавцов останутся только те, у кого она есть'
+        : 'Отметить как обязательную';
+      mark.setAttribute('aria-label', `${pressed ? 'Снять отметку' : 'Отметить'} «${card.name}»`);
+      mark.addEventListener('click', () => {
+        if (mandatory.has(card.key)) mandatory.delete(card.key);
+        else mandatory.add(card.key);
+        saveMandatory();
+        renderDeck();
+        refreshFilters();
+      });
+      row.append(mark);
+      const group = keyGroups.get(card.key);
+      const image = thumbnail(group?.image, 'thumb');
+      if (image) row.append(image);
+      row.append(element('span', `${card.quantity} × ${card.name}`, 'deck-name'));
+      const trend = historyTrend(group?.history);
+      if (trend) {
+        const badge = element('span', trend.label, `trend ${trend.className}`);
+        badge.title = trend.title;
+        row.append(badge);
+      }
+      row.append(deckStatus(card, group, counts.get(group?.key)));
+      fragment.append(row);
+    }
+    deckList.replaceChildren(fragment);
+    if (!parsedCards.length) deckList.append(element('li', 'Список пуст.', 'hint'));
+    else if (!shown) deckList.append(element('li', 'По фильтру ничего не найдено.', 'hint'));
+    updateDeckSummary();
   }
 
   function comparePrices(items, quantity) {
@@ -322,6 +714,7 @@
       head.append(th);
     }
     const body = table.createTBody();
+    const rows = [];
     const ranked = orders[view] === 'savings'
       ? [...group.offers].sort((a, b) => offerSavings(b) - offerSavings(a) || a.price - b.price)
       : group.offers;
@@ -348,7 +741,7 @@
       quantity.type = 'number';
       quantity.min = '1';
       quantity.max = offer.quantity;
-      quantity.value = selection.get(offer.id) ?? Math.min(offer.quantity, cardGroups.get(offer.card).quantity);
+      quantity.value = selection.get(offer.id) ?? defaultQuantity(offer);
       quantity.setAttribute('aria-label', `Количество ${offer.name}`);
       row.insertCell().append(quantity);
       const update = () => {
@@ -360,6 +753,7 @@
       };
       checkbox.addEventListener('change', update);
       quantity.addEventListener('change', update);
+      rows.push({ offer, checkbox, quantity });
 
       const seller = row.insertCell();
       seller.append(link(offer.sellerName, offer.profile));
@@ -367,7 +761,19 @@
       row.insertCell().textContent = offer.details;
     }
     scroller.append(table);
-    return scroller;
+    const sync = () => {
+      for (const item of rows) {
+        const count = selection.get(item.offer.id);
+        item.checkbox.checked = count !== undefined;
+        if (count !== undefined) item.quantity.value = count;
+      }
+    };
+    return { node: scroller, sync };
+  }
+
+  function defaultQuantity(offer) {
+    const needed = cardGroups.get(offer.card)?.quantity ?? offer.quantity;
+    return Math.min(offer.quantity, needed);
   }
 
   async function copyDraft() {
@@ -384,8 +790,14 @@
     copyStatus.textContent = copied ? 'Текст скопирован' : 'Нажмите Ctrl+C или ⌘C, чтобы скопировать выделенный текст.';
   }
 
-  function sellerActions(seller) {
+  function sellerActions(seller, syncTable) {
     const actions = element('div', '', 'actions');
+    const selectAllLabel = element('label', '', 'select-all');
+    selectAllLabel.title = 'Отметить все предложения продавца';
+    const selectAll = element('input');
+    selectAll.type = 'checkbox';
+    selectAll.setAttribute('aria-label', `Выделить все предложения ${seller.name}`);
+    selectAllLabel.append(selectAll, document.createTextNode(' Выделить все'));
     const copy = element('button', 'Скопировать сообщение', 'primary');
     const total = element('span', '', 'hint');
     const comparison = element('span', '', 'comparison');
@@ -400,7 +812,17 @@
         : 'Выберите предложения для сообщения';
       comparison.hidden = items.length === 0;
       showComparison(comparison, prices, 'Выбранные предложения с учётом количества');
+      selectAll.checked = items.length > 0 && items.length === seller.offers.length;
+      selectAll.indeterminate = items.length > 0 && items.length < seller.offers.length;
     };
+    selectAll.addEventListener('change', () => {
+      for (const offer of seller.offers) {
+        if (selectAll.checked) selection.set(offer.id, defaultQuantity(offer));
+        else selection.delete(offer.id);
+      }
+      syncTable?.();
+      update();
+    });
     copy.addEventListener('click', () => {
       const items = selected();
       const lines = items.map(offer => {
@@ -417,7 +839,7 @@
       void copyDraft();
     });
     update();
-    actions.append(copy, total, comparison);
+    actions.append(selectAllLabel, copy, total, comparison);
     if (seller.profile) actions.append(link('Торговый профиль', seller.profile));
     return { actions, update };
   }
@@ -426,6 +848,8 @@
     const item = element('details', '', 'group');
     item.dataset.key = group.key;
     const summary = element('summary');
+    const image = thumbnail(group.image, 'summary-thumb');
+    if (image) summary.append(image);
     const count = view === 'card'
       ? `Нужно ${group.quantity} шт. · предложений: ${group.offers.length}`
       : `Разных карт: ${group.cheapest.size} из ${cardGroups.size} · предложений: ${group.offers.length}`;
@@ -434,6 +858,17 @@
     if (group.offers.length) meta.push(`от ${money(group.offers[0].price)}`);
     if (group.failed) meta.push('поиск неполный');
     summary.append(element('h2', group.name), element('span', meta.join(' · '), 'group-meta'));
+    if (view === 'card') {
+      const trend = historyTrend(group.history);
+      if (trend) {
+        const badge = element('span', trend.label, `trend ${trend.className}`);
+        badge.title = trend.title;
+        summary.append(badge);
+      }
+    }
+    if (view === 'card' && mandatoryGroupKeys().has(group.key)) {
+      summary.append(element('span', '★ обязательно', 'badge'));
+    }
     if (view === 'seller') {
       const comparison = element('span');
       showComparison(comparison, group.comparison, 'По одной копии из каждого видимого предложения');
@@ -445,13 +880,18 @@
       if (!item.open || item.children.length > 1) return;
       const body = element('div', '', 'group-body');
       if (!group.offers.length) {
-        const message = group.failed ? 'Запрос не выполнен.' : 'Нет предложений с текущими фильтрами.';
-        body.append(element('p', message, 'hint'));
+        const text = group.failed ? 'Запрос не выполнен.' : 'Нет предложений с текущими фильтрами.';
+        body.append(element('p', text, 'hint'));
       } else if (groupView === 'seller') {
-        const { actions, update } = sellerActions(group);
-        body.append(actions, offerTable(group, update));
+        let refresh = () => {};
+        const table = offerTable(group, () => refresh());
+        const { actions, update } = sellerActions(group, table.sync);
+        refresh = update;
+        body.append(actions, table.node);
       } else {
-        body.append(offerTable(group));
+        const history = historyBlock(group);
+        if (history) body.append(history);
+        body.append(offerTable(group).node);
       }
       item.append(body);
     });
@@ -476,9 +916,12 @@
     const fragment = document.createDocumentFragment();
     for (const group of groups) fragment.append(renderGroup(group));
     if (!groups.length) {
-      const empty = !visibleCards.size
-        ? 'Выберите карты в меню над результатами.'
-        : query.length ? 'По запросу ничего не найдено в текущей выборке.' : 'Нет предложений с текущими фильтрами.';
+      const empty = view === 'seller' && requiredCardKeys().length
+        ? 'Ни у одного продавца нет всех отмеченных карт.'
+        : !visibleCards.size ? 'Выберите карты в меню над результатами.'
+        : query.length ? 'По запросу ничего не найдено в текущей выборке.'
+        : cards.length ? 'Нет предложений с текущими фильтрами.'
+        : LIVE ? 'Добавьте карты в список и нажмите «Сканировать».' : 'Нет данных поиска.';
       fragment.append(element('p', empty, 'hint'));
     }
     results.replaceChildren(fragment);
@@ -492,6 +935,7 @@
     const expanded = new Set([...results.querySelectorAll('details[open]')].map(item => item.dataset.key));
     rebuildGroups();
     render(expanded);
+    renderDeck();
   }
 
   function switchView(next) {
@@ -501,7 +945,128 @@
     const first = view === 'card' ? ['input', 'Как в списке'] : ['coverage', 'По числу разных карт'];
     sort.replaceChildren(new Option(first[1], first[0]), new Option('По цене', 'price'), new Option('По выгоде', 'savings'));
     sort.value = orders[view];
-    render();
+    refreshFilters();
+  }
+
+  let parseTimer = 0;
+  let saveTimer = 0;
+  let parseRequest = 0;
+
+  async function parseDeck() {
+    const text = deckInput.value;
+    if (!text.trim()) {
+      parsedCards = [];
+      deckError.hidden = true;
+      renderDeck();
+      return;
+    }
+    const request = ++parseRequest;
+    try {
+      const response = await fetch('/api/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const payload = await response.json();
+      if (request !== parseRequest) return;
+      if (!response.ok) throw new Error(payload.error || 'Не удалось разобрать список');
+      parsedCards = payload.cards;
+      deckError.hidden = true;
+      renderDeck();
+    } catch (error) {
+      if (request !== parseRequest) return;
+      parsedCards = [];
+      deckError.textContent = error.message;
+      deckError.hidden = false;
+      renderDeck();
+    }
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      void fetch('/api/deck', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: deckInput.value }),
+      }).catch(() => {});
+    }, 900);
+  }
+
+  async function runScan() {
+    if (scanButton.disabled) return;
+    scanButton.disabled = true;
+    deckError.hidden = true;
+    scanStatus.textContent = 'Отправляю запрос…';
+    let polling = true;
+    const poll = (async () => {
+      while (polling) {
+        try {
+          const progress = await (await fetch('/api/progress', { cache: 'no-store' })).json();
+          if (!polling) break;
+          if (progress.phase === 'search') {
+            scanStatus.textContent = `Поиск на Topdeck… ${progress.done}/${progress.total} запросов`;
+          } else if (progress.phase === 'images') {
+            scanStatus.textContent = `Загрузка картинок… ${progress.done}/${progress.total}`;
+          } else {
+            scanStatus.textContent = 'Сохраняю результаты…';
+          }
+        } catch { /* Игнорируем сбой опроса. */ }
+        await new Promise(resolve => setTimeout(resolve, 800));
+      }
+    })();
+    try {
+      const text = deckInput.value;
+      const response = await fetch('/api/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || `Сервер ответил ${response.status}`);
+      lastScannedText = text;
+      applyReport(payload, true);
+      scanStatus.textContent = 'Готово';
+    } catch (error) {
+      scanStatus.textContent = '';
+      deckError.textContent = error.message;
+      deckError.hidden = false;
+    } finally {
+      polling = false;
+      scanButton.disabled = false;
+      void poll;
+    }
+  }
+
+  async function loadMoxfield() {
+    if (moxfieldLoad.disabled) return;
+    const url = moxfieldUrl.value.trim();
+    if (!url) {
+      moxfieldStatus.textContent = 'Укажите ссылку на вишлист';
+      return;
+    }
+    moxfieldLoad.disabled = true;
+    moxfieldStatus.textContent = 'Загружаю вишлист…';
+    deckError.hidden = true;
+    try {
+      const response = await fetch('/api/moxfield', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || `Сервер ответил ${response.status}`);
+      const current = deckInput.value.replace(/\s+$/, '');
+      deckInput.value = (moxfieldAppend.checked && current ? `${current}\n` : '') + payload.text;
+      deckInput.dispatchEvent(new Event('input', { bubbles: true }));
+      moxfieldStatus.textContent = `Загружено карт: ${payload.count}${payload.name ? ` · «${payload.name}»` : ''}`;
+    } catch (error) {
+      moxfieldStatus.textContent = '';
+      deckError.textContent = error.message;
+      deckError.hidden = false;
+    } finally {
+      moxfieldLoad.disabled = false;
+    }
   }
 
   cardButton.addEventListener('click', () => switchView('card'));
@@ -525,7 +1090,53 @@
   cardPriceSort.addEventListener('change', renderCardOptions);
   document.getElementById('show-all-cards').addEventListener('click', () => setAllCards(true));
   document.getElementById('hide-all-cards').addEventListener('click', () => setAllCards(false));
-  rebuildGroups();
+
+  scanButton.addEventListener('click', () => { void runScan(); });
+  deckInput.addEventListener('input', () => {
+    scanStatus.textContent = '';
+    clearTimeout(parseTimer);
+    parseTimer = setTimeout(() => { void parseDeck(); }, 250);
+    scheduleSave();
+    updateDeckSummary();
+  });
+  deckInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void runScan();
+    }
+  });
+  deckFilter.addEventListener('input', renderDeck);
+  deckFilter.addEventListener('search', renderDeck);
+  moxfieldLoad.addEventListener('click', () => { void loadMoxfield(); });
+  moxfieldUrl.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void loadMoxfield();
+    }
+  });
+
+  const themeToggle = document.getElementById('theme-toggle');
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    themeToggle.textContent = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+    themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+  }
+  themeToggle.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('topdeck-theme', next); } catch { /* Игнорируем недоступное хранилище. */ }
+    applyTheme(next);
+  });
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+
+  applyReport(INITIAL, true);
+  if (LIVE) {
+    deckPanel.hidden = false;
+    deckInput.value = INITIAL_DECK;
+    moxfieldUrl.value = PINNED_MOXFIELD;
+    updateDeckSummary();
+    void parseDeck();
+  }
   switchView('card');
 </script>
+</body>
 </html>

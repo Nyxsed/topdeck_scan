@@ -1,3 +1,7 @@
 __pycache__/
 /cards.txt
 /report.html
+/image_cache.json
+/settings.json
+/history.db
+/history.db-*
